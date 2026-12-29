@@ -50,7 +50,8 @@ jobs:
           sed -i "s/version\/code=1/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
           dest="$HOME/.local/share/godot/export_templates/4.4.1.stable"
           ls -l "$dest"
-          sdkmanager "build-tools;35.0.0" "platforms;android-35" "platform-tools"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" "platform-tools"
           sed -i 's/package\/signed=true/package\/signed=false/' export_presets.cfg
           echo "custom_template/debug=\"$dest/android_debug.apk\"" >> export_presets.cfg
           echo "custom_template/release=\"$dest/android_release.apk\"" >> export_presets.cfg
