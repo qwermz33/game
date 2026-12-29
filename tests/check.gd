@@ -21,6 +21,8 @@ func run():
 	g.load_game()
 	assert(g.design==expected and g.offsets[3]!=Vector2.ZERO)
 	g.play()
+	await process_frame
+	assert(g.radar.position.x<g.ui.size.x and g.radar.position.x>0)
 	g.touch(0,g.stick.position+Vector2(70,0),true)
 	g.touch(1,g.dash.position+Vector2(50,50),true)
 	assert(g.axis.x>0.8 and g.cooldown>2 and g.finger==0)

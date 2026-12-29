@@ -73,7 +73,7 @@ func blob(parent: Node3D, at: Vector3, size: Vector3, tint: Color) -> MeshInstan
 		mat.albedo_color = tint
 		mat.roughness = 0.41
 		mat.emission_enabled = true
-		mat.emission = tint * 0.24
+		mat.emission = tint * 0.13
 		paint[tint] = mat
 	m.material_override = paint[tint]
 	parent.add_child(m)
@@ -185,7 +185,7 @@ func _ready():
 	world.environment = Environment.new()
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = Color("98c5ef")
-	world.environment.ambient_light_energy = .73
+	world.environment.ambient_light_energy = .43
 	env = world.environment
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
@@ -277,7 +277,14 @@ func make_ui():
 	layer.add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title = label(ui,"",27,Color.WHITE)
+	var plate := Panel.new()
+	ui.add_child(plate)
+	plate.position = Vector2(32,14)
+	plate.size = Vector2(410,96)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_theme_stylebox_override("panel",box(Color("031323bd"),25))
+	title = label(ui,"",24,Color.WHITE)
+	title.visibility_changed.connect(func(): plate.visible=title.visible)
 	title.position = Vector2(55,23)
 	health = label(ui,"",24,CORAL)
 	health.position = Vector2(55,67)
@@ -290,7 +297,7 @@ func make_ui():
 	meter.add_theme_stylebox_override("background",box(INK,6))
 	meter.add_theme_stylebox_override("fill",box(MINT,6))
 	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint = label(ui,"",24,GOLD)
+	hint = label(ui,"",23,GOLD)
 	hint.custom_minimum_size = Vector2(660,49)
 	stick = Control.new()
 	ui.add_child(stick)
@@ -449,7 +456,7 @@ func setup():
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = [MINT,Color("ffb4f8"),Color("ffbd61"),ICE][stage]
 		mat.emission_enabled = true
-		mat.emission = mat.albedo_color*.43
+		mat.emission = mat.albedo_color*.19
 		f.material_override = mat
 		for old in f.get_children(): old.queue_free()
 		if stage==1:
@@ -835,8 +842,8 @@ func landscape():
 	decor.add_child(biome)
 	biome.build(stage)
 	env.fog_light_color = Color(["056487","9fcee0","ffc693","6c75c1"][stage])
-	env.fog_density = .009 if stage==0 else .015
-	sun.light_energy = [1.05,1.25,1.14,.68][stage]
+	env.fog_density = .006 if stage==0 else .011
+	sun.light_energy = [.84,.73,.68,.58][stage]
 	if stage==0:
 		for i in 3:
 			var p := Node3D.new()
@@ -847,6 +854,18 @@ func landscape():
 				blob(p,Vector3(sin(j*PI/6),0,cos(j*PI/6))*1.65,Vector3(.28,.65,.52),GOLD)
 			blob(p,Vector3.ZERO,Vector3.ONE*.84,ICE)
 	else:
+		if stage==3:
+			for a in [-30,-20,-10,0,10,20,30]:
+				for side in [0,1]:
+					var road := Vector3(a,-.52,0) if side==0 else Vector3(0,-.52,a)
+					block(decor,road,Vector3(2,.05,68) if side==0 else Vector3(68,.05,2),INK)
+					for d in range(-32,33,4):
+						var pos := road+Vector3(0,.05,d) if side==0 else road+Vector3(d,.05,0)
+						block(decor,pos,Vector3(.1,.04,.89) if side==0 else Vector3(.89,.04,.1),ICE)
+						if d%12==0:
+							var base := pos+Vector3(1.16,.52,1.16)
+							block(decor,base,Vector3(.095,1.64,.095),INK)
+							blob(decor,base+Vector3.UP*.82,Vector3(.29,.2,.29),GOLD)
 		for x in [-20,0,20]:
 			for k in 13:
 				block(decor,Vector3(x,-.57,9+4*sin(x*.16)+(k-6)*.44),Vector3(2.56,.26,.4),Color("be8555"))
@@ -974,7 +993,7 @@ func make_radar():
 	ui.add_child(radar)
 	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	radar.position = Vector2(ui.size.x-244,107)
-	radar.set_anchors_preset(Control.PRESET_TOP_RIGHT,true)
+	radar.set_anchors_preset(Control.PRESET_TOP_RIGHT,false)
 	radar.draw.connect(draw_radar)
 	radar.hide()
 	for l in [title,health,hint]:
