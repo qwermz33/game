@@ -3,7 +3,27 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  release-v01:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish verified EVO 0.1 APK'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish and verify the original Android build
+        run: |
+          set -euo pipefail
+          gh run download 52582124620 -n EVO-Android
+          echo '4ee3d23ea3907edb586623b2f134acf275e20e9c8c3c8a03dab079efc16d6e93  EVO.apk' | sha256sum -c -
+          gh release create v0.1 EVO.apk --target f37106d9876dccf62a3bb2e1f2592f9f00c620a3 --title 'EVO 0.1 — Прилив' --notes 'Первая тестовая версия для Android ARM64. Этап «Клетка». Скачайте EVO.apk.'
+          gh release download v0.1 -p EVO.apk -D verified
+          cmp EVO.apk verified/EVO.apk
+          gh release view v0.1 --json assets --jq '.assets[].url'
   apk:
+    if: github.event.head_commit.message != 'Publish verified EVO 0.1 APK'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
