@@ -68,12 +68,12 @@ jobs:
           path: ${{ runner.temp }}/EVO.apk
           if-no-files-found: error
 
-      - name: Publish EVO 0.2
-        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Ship EVO 0.2 landscape campaign'
+      - name: Publish EVO 0.3
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Ship EVO 0.3 creature studio'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.2 "$RUNNER_TEMP/EVO.apk" --target "$GITHUB_SHA" --title 'EVO 0.2 — Миры' --notes 'Android ARM64. Четыре этапа, горизонтальный экран, джойстик и способности. Устанавливается отдельно от 0.1.'
-          gh release download v0.2 -p EVO.apk -D verified
+          gh release create v0.3 "$RUNNER_TEMP/EVO.apk" --target "$GITHUB_SHA" --title 'EVO 0.3 — Миры' --notes 'Android ARM64. Редактор внешности, 3D-просмотр и новая камера. Устанавливается отдельно от 0.2.'
+          gh release download v0.3 -p EVO.apk -D verified
           cmp "$RUNNER_TEMP/EVO.apk" verified/EVO.apk
-          gh release view v0.2 --json assets --jq '.assets[].url'
+          gh release view v0.3 --json assets --jq '.assets[].url'

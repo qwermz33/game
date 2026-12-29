@@ -8,12 +8,18 @@ func run():
 	var g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
-	print(g.ui.size, " panel ",g.panel.get_rect())
-	assert(g.panel.position.x>=0 and g.panel.position.y>=0)
+	assert(g.mode=="edit")
+	assert(g.rows.size()==7)
 	if OS.get_environment("XDG_DATA_HOME").is_empty():
 		quit(1)
 		return
-	g.reset()
+	for i in 7: g.cycle(i)
+	g.adjust(Vector2(24,18))
+	var expected = g.design.duplicate()
+	g.apply_body()
+	await process_frame
+	g.load_game()
+	assert(g.design==expected and g.offsets[3]!=Vector2.ZERO)
 	g.play()
 	g.touch(0,g.stick.position+Vector2(70,0),true)
 	g.touch(1,g.dash.position+Vector2(50,50),true)

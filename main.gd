@@ -6,6 +6,16 @@ const GOLD = Color("ffcf68")
 const ICE = Color("9aecff")
 const INK = Color("092438")
 const GOAL = Vector3(0,0,-18)
+var design := [0,0,1,0,0,0,0]
+var offsets := [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+const PALETTE = ["17ccb7","ff784f","b287ff","ffca42","4baaff","fa709d"]
+const OPTIONS = [["Лагуна","Коралл","Ирис","Солнце","Волна","Пион"],["Капля","Шар","Стрела"],["Малый","Средний","Большой"],["Пара","Один","Три"],["Улыбка","Клюв","Клыки"],["Гладкий","Гребень","Рога"],["Ласты","Крылья","Лапки"]]
+var selected := -1
+var edit_ui: Control
+var rows := []
+var origin := Vector3.ZERO
+var heading := 0.0
+var orbit := -1
 var player: Node3D
 var cam: Camera3D
 var portal: Node3D
@@ -33,6 +43,7 @@ var pulse_time := 0.0
 var notice := 0.0
 var tick := 0.0
 var legs := []
+var shade: MeshInstance3D
 var floor_mat := StandardMaterial3D.new()
 const NAMES = ["Клетка","Существо","Племя","Цивилизация"]
 const TASKS = ["Собирай планктон и выбери три мутации. Импульс отгоняет охотников. После третьей мутации плыви к золотому кольцу.","Собери 3 ягоды и подойди к золотому кольцу. Кнопкой «Дружба» позови зверька в стаю. Найди троих. Крик отпугивает хищников.","Собирай древесину и строй на золотых площадках. Каждая хижина даёт древесину. Созыв отправляет племя за ближайшими ресурсами.","Собирай энергию. Развивай технологии и соединяй города у золотых колец. Города дают энергию. Нужны 4 города и 2 технологии."]
@@ -81,23 +92,51 @@ func build_player():
 	tails.clear()
 	legs.clear()
 	if stage==3:
-		block(player,Vector3.ZERO,Vector3(1.45,.65,2.1),GOLD)
+		block(player,Vector3.ZERO,Vector3(1.45,.65,2.1),Color(PALETTE[design[0]]))
 		block(player,Vector3(0,.45,-.22),Vector3(1.12,.5,1.05),ICE)
 		for a in [-1,1]:
 			for b in [-1,1]:
 				blob(player,Vector3(a*.74,0,b*.66),Vector3(.51,.68,.68),INK)
 		player.scale = Vector3.ONE
 		return
-	if stage>0:
-		for a in [-1,1]:
-			for b in [-1,1]:
-				legs.append(blob(player,Vector3(a*.64,-.14,b*.54),Vector3(.53,.46,.74),GOLD))
-		if stage==2: block(player,Vector3(0,.52,.45),Vector3(.93,.39,.62),Color("b17342"))
-	var skin := [Color("24cdbc"),Color("33b9eb"),Color("ad82ff"),Color("ff9883")]
-	blob(player,Vector3.ZERO,Vector3(1.35,.93,1.63),skin[level()])
-	blob(player,Vector3(0,.39,.2),Vector3(.58,.26,.62),MINT)
+	var skin := Color(PALETTE[design[0]])
+	var shape: Vector3 = [Vector3(1.35,1.15,1.68),Vector3(1.58,1.52,1.55),Vector3(1.08,1.08,2.12)][design[1]]
+	blob(player,Vector3.ZERO,shape,skin)
+	blob(player,Vector3(0,-.17,-.13),shape*Vector3(.84,.82,.91),skin.lightened(.5))
+	for i in 4:
+		var t := (i-1.5)*.24
+		blob(player,Vector3(0,shape.y*.48-.21*t*t,t),Vector3(.44-.06*i,.1,.115),skin.lightened(.43))
+	var face := Node3D.new()
+	player.add_child(face)
+	face.position = Vector3(0,offsets[0].y+.055,-shape.z*.24)
+	face.scale.x = 1+offsets[0].x
+	if design[3]!=1:
+		for side in [-1,1]: eye(face,side)
+	if design[3]!=0:
+		face.position.y += .04
+		var central := Node3D.new()
+		face.add_child(central)
+		central.position = Vector3(0,.15 if design[3]==2 else 0,-.075)
+		eye(central,0)
+	var lips := Vector3(offsets[1].x*.58,offsets[1].y,-shape.z*.49)
+	blob(player,lips,Vector3(.48,.16,.17),INK)
+	if design[4]==1:
+		blob(player,lips,Vector3(.5,.27,.39),GOLD)
+	elif design[4]==2:
+		for side in [-1,1]: blob(player,lips+Vector3(side*.14,-.07,-.06),Vector3(.096,.23,.09),Color.WHITE)
+	else:
+		blob(player,lips+Vector3(0,-.03,-.05),Vector3(.26,.07,.095),CORAL)
+	if stage==2: block(player,Vector3(0,.58,.45),Vector3(.93,.39,.62),Color("b17342"))
 	for s in [-1,1]:
-		eye(player,s)
+		var fin := Vector3(s*(shape.x*.46),offsets[3].y,offsets[3].x+.16)
+		var wing := blob(player,fin,[Vector3(.66,.16,.48),Vector3(1.1,.19,.67),Vector3(.36,.44,.44)][design[6]],skin.lightened(.4))
+		wing.rotation.y = -s*.44
+		if stage>0:
+			for b in [-1,1]:
+				legs.append(blob(player,Vector3(s*.53,-.42,b*.54),Vector3(.51,.65,.64),skin.darkened(.24)))
+		if design[5]>0:
+			var horn := blob(player,Vector3(s*(.29+offsets[2].x*.45),shape.y*.45,-.08+offsets[2].y),Vector3(.23,.44*design[5],.26),GOLD)
+			horn.rotation.z = -s*.32
 		for j in traits[1]:
 			blob(player,Vector3(.57*s,.06,j*.32-.25),Vector3(.43,.58,.41),ICE)
 		for j in traits[2]:
@@ -110,7 +149,7 @@ func build_player():
 		tails.append(root)
 		for k in 5:
 			blob(root,Vector3(0,0,.19*k+.12),Vector3(.25-k*.035,.18,.35),MINT)
-	player.scale = Vector3.ONE*(1+.09*level())
+	player.scale = Vector3.ONE*(1+.075*level())*(.87+.13*design[2])
 
 func spawn_point() -> Vector3:
 	var p := Vector3(randf_range(-18,18),0,randf_range(-18,18))
@@ -141,6 +180,7 @@ func _ready():
 	world.environment.ambient_light_energy = .66
 	player = Node3D.new()
 	add_child(player)
+	shade = blob(self,Vector3.ZERO,Vector3(1.7,.035,1.9),Color("163330"))
 	add_child(decor)
 	add_child(pulse)
 	for i in 24:
@@ -182,7 +222,8 @@ func _ready():
 	make_ui()
 	load_game()
 	setup()
-	intro()
+	if FileAccess.file_exists(SAVE): intro()
+	else: edit_body()
 
 func level() -> int:
 	return traits[0]+traits[1]+traits[2]
@@ -347,7 +388,10 @@ func play():
 func pause_game():
 	if mode=="play":
 		save_game()
-		menu("Пауза","Прогресс сохранён.",[["Продолжить",play],["Начать заново",confirm_reset,CORAL]])
+		if stage==3:
+			menu("Пауза","Прогресс сохранён.",[["Продолжить",play],["Начать заново",confirm_reset,CORAL]])
+			return
+		menu("Пауза","Прогресс сохранён.",[["Продолжить",play],["Редактор",edit_body,ICE],["Начать заново",confirm_reset,CORAL]])
 
 func confirm_reset():
 	menu("Новая жизнь","Начать с клетки? Весь прогресс будет сброшен.",[["Вернуться",play],["Сбросить",reset,CORAL]])
@@ -356,6 +400,7 @@ func reset():
 	traits = [0,0,0]
 	stage = 0
 	enter()
+	edit_body()
 
 func evolve():
 	menu("Мутация  %d / 3" % (level()+1),"Выбери, как изменится твоя клетка.\nУлучшения можно сочетать.",[
@@ -387,7 +432,10 @@ func block(parent: Node3D, at: Vector3, size: Vector3, tint: Color):
 	m.scale = size
 
 func setup():
+	heading = 0
+	orbit = -1
 	for c in decor.get_children(): c.queue_free()
+	landscape()
 	friends.clear()
 	sites.clear()
 	build_player()
@@ -548,6 +596,21 @@ func use_action(i):
 			save_game()
 
 func _input(e):
+	if mode=="edit":
+		if e is InputEventScreenDrag and e.position.x>540:
+			adjust(e.relative)
+		elif e is InputEventMouseMotion and e.device!=-1 and e.button_mask&1 and e.position.x>540:
+			adjust(e.relative)
+		return
+	if mode=="play" and stage>0:
+		if e is InputEventScreenTouch:
+			if e.pressed and e.position.x>360 and e.position.x<ui.size.x-380:
+				orbit = e.index
+			elif not e.pressed and orbit==e.index:
+				orbit = -1
+		if e is InputEventScreenDrag and e.index==orbit:
+			heading -= e.relative.x*.006
+
 	if mode!="play": return
 	if e is InputEventScreenTouch:
 		touch(e.index,e.position,e.pressed)
@@ -581,6 +644,18 @@ func touch(id,p,pressed):
 				return
 
 func camera_follow():
+	shade.visible = stage>0
+	shade.position = player.position+Vector3(0,-1.52,0)
+	shade.rotation.y = player.rotation.y
+	if stage>0:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.fov = 58
+		cam.position = player.position+Vector3(0,6.6,8.2).rotated(Vector3.UP,heading)
+		cam.look_at(player.position+Vector3(0,0,-1.7).rotated(Vector3.UP,heading))
+		return
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 13
+	cam.rotation = Vector3.ZERO
 	cam.position = player.position+Vector3(0,24,3.8)
 	cam.rotation.x = -atan2(24,3.8)
 
@@ -593,6 +668,7 @@ func guide():
 		hint.text = "Все города подключены"
 		return
 	var diff: Vector3 = (GOAL if stage==0 else sites[count].position)-player.position
+	diff = diff.rotated(Vector3.UP,-heading)
 	var arrows := ["↑","↗","→","↘","↓","↙","←","↖"]
 	var arrow = arrows[posmod(roundi(atan2(diff.x,-diff.z)*4/PI),8)]
 	hint.text = "%s  %d м   •   %s" % [arrow,ceili(diff.length()),["К берегу","Розовые ягоды","Оранжевые брёвна","Голубая энергия"][stage]]
@@ -603,6 +679,10 @@ func guide():
 		elif diff.length()<2.8 and supplies>=cost(): hint.text = "Нажми «"+ACTION[stage]+"»"
 
 func _process(dt):
+	if mode=="edit":
+		clock += dt
+		for i in tails.size(): tails[i].rotation.y = sin(clock*6+i)*.4
+		return
 	if mode!="play": return
 	dt = minf(dt,.06)
 	clock += dt
@@ -617,7 +697,7 @@ func _process(dt):
 		buttons[1 if stage==0 else 2].text = ("Импульс" if stage==0 else OTHER[stage]) if pulse_time<=0 else "%.1f с" % pulse_time
 	player.visible = grace<=0 or int(clock*10)%3!=0
 	var move := axis if finger!=-1 else Input.get_vector("ui_left","ui_right","ui_up","ui_down")
-	var wish := Vector3(move.x,0,move.y)
+	var wish := Vector3(move.x,0,move.y).rotated(Vector3.UP,heading)
 	if wish.length()>.05:
 		player.rotation.y = lerp_angle(player.rotation.y,atan2(-wish.x,-wish.z),minf(1,dt*15))
 	var rushing := cooldown>2.07
@@ -690,7 +770,7 @@ func _process(dt):
 
 func save_game():
 	var cfg := ConfigFile.new()
-	cfg.set_value("cell","state",[traits,dna,hp,player.position,stage,count,supplies,tech])
+	cfg.set_value("cell","state",[traits,dna,hp,player.position,stage,count,supplies,tech,design,offsets])
 	cfg.save(SAVE)
 
 func load_game():
@@ -706,7 +786,121 @@ func load_game():
 		count = data[5]
 		supplies = data[6]
 		tech = data[7]
+	if data.size()>=10:
+		design = data[8]
+		offsets = data[9]
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pause_game()
+
+func landscape():
+	if stage==0: return
+	for i in 36:
+		var theta := TAU*i/36
+		var m := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.radial_segments = 7
+		cone.bottom_radius = randf_range(3.2,5.1)
+		cone.top_radius = .38
+		cone.height = randf_range(3.0,8.0)
+		m.mesh = cone
+		decor.add_child(m)
+		m.position = Vector3(sin(theta)*29,cone.height*.5-2,cos(theta)*29)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("416378").lightened(randf_range(.0,.2))
+		m.material_override = mat
+	for i in 40:
+		var x := i-20.0
+		blob(decor,Vector3(x,-1.89,4.0+sin(x*.3)*2),Vector3(2.5,.15,2.4),Color("2faace"))
+	for x in [-12,0,12]:
+		block(decor,Vector3(x,-1.7,4.0+sin(x*.3)*2),Vector3(2,.2,3.8),Color("ca905d"))
+
+func edit_body():
+	if is_instance_valid(panel): panel.queue_free()
+	for n in [stick,dash,pause,hint,title,health,meter,buttons[1],buttons[2]]: n.hide()
+	mode = "edit"
+	selected = -1
+	origin = player.position
+	player.position = Vector3(100,0,0)
+	player.rotation = Vector3(0,PI-.28,0)
+	player.show()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 4.7
+	cam.position = Vector3(98.39,3,7)
+	cam.rotation = Vector3(-atan2(3,7),0,0)
+	edit_ui = Control.new()
+	ui.add_child(edit_ui)
+	edit_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	edit_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Panel.new()
+	edit_ui.add_child(bg)
+	bg.add_theme_stylebox_override("panel",box(Color("103248"),30))
+	bg.position = Vector2(32,23)
+	bg.size = Vector2(470,674)
+	var h := label(edit_ui,"EVO   /   Облик",34,MINT)
+	h.position = Vector2(63,47)
+	rows.clear()
+	for i in 7:
+		var b := button(edit_ui,"",cycle.bind(i),ICE)
+		b.custom_minimum_size = Vector2(0,60)
+		b.add_theme_font_size_override("font_size",23)
+		b.position = Vector2(55,107+i*71)
+		b.size = Vector2(423,61)
+		rows.append(b)
+	var done := button(edit_ui,"Готово",apply_body)
+	done.position = Vector2(55,610)
+	done.custom_minimum_size = Vector2(0,66)
+	done.size = Vector2(423,66)
+	var mid := ui.size.x*.5+248
+	var info := label(edit_ui,"Нажми на строку, чтобы сменить вариант.\nВеди по модели, чтобы сдвинуть выбранную деталь.",21,Color.WHITE)
+	info.position = Vector2(mid-340,52)
+	info.size = Vector2(680,70)
+	var turn := button(edit_ui,"Вращать",spin_mode,GOLD)
+	turn.position = Vector2(mid-248,ui.size.y-123)
+	turn.size = Vector2(232,86)
+	var randomize_body := button(edit_ui,"Случайно",shuffle_body,ICE)
+	randomize_body.position = Vector2(mid+16,ui.size.y-123)
+	randomize_body.size = Vector2(232,86)
+	draw_options()
+
+func draw_options():
+	for i in rows.size():
+		var name_text: String = ["Окрас","Тело","Размер","Глаза","Рот","Рога","Конечности"][i]
+		rows[i].text = name_text+"   /   "+OPTIONS[i][design[i]]
+		for state in ["normal","hover","focus"]:
+			rows[i].add_theme_stylebox_override(state,box(GOLD if selected==i else ICE))
+
+func cycle(i):
+	selected = i
+	design[i] = (design[i]+1)%OPTIONS[i].size()
+	if i>=3: player.rotation.y = PI
+	draw_options()
+	build_player()
+
+func spin_mode():
+	selected = -1
+	draw_options()
+
+func shuffle_body():
+	for i in design.size(): design[i] = randi()%OPTIONS[i].size()
+	offsets.fill(Vector2.ZERO)
+	spin_mode()
+	build_player()
+
+func adjust(delta: Vector2):
+	if selected<3:
+		player.rotation.y += delta.x*.009
+	else:
+		var lim := Vector2(.31,.17)
+		offsets[selected-3] = (offsets[selected-3]+Vector2(-delta.x,-delta.y)*.003).clamp(-lim,lim)
+		build_player()
+
+func apply_body():
+	edit_ui.queue_free()
+	player.position = origin
+	player.rotation = Vector3.ZERO
+	for n in [title,health,meter]: n.show()
+	camera_follow()
+	save_game()
+	intro()
