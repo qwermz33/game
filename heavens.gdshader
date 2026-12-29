@@ -13,12 +13,12 @@ void sky(){
 	vec3 sun=normalize(vec3(.52,sin(angle),-cos(angle)));
 	float glow=max(0.,dot(sun,d));
 	col+=vec3(1.,.51,.18)*(pow(glow,20.)*.45+smoothstep(.997,.998,glow));
-	vec3 moon=normalize(vec3(-.44,.27,-1.));
+	vec3 moon=normalize(vec3(.26,.145,-1.));
 	float dist=distance(moon,d);
 	vec3 disc=mix(vec3(.13,.065,.29),vec3(.96,.52,.7),smoothstep(.0,.24,d.x-moon.x+.14));
 	disc+=.07*sin(133.*d.y+29.*d.x+sin(49.*d.y));
-	col=mix(col,disc,1.-smoothstep(.133,.135,dist));
+	col=mix(col,disc,1.-smoothstep(.091,.094,dist));
 	float ring=length(vec2(d.x-moon.x,(d.y-moon.y-.21*(d.x-moon.x))*5.));
-	if(d.y<moon.y+.21*(d.x-moon.x)||dist>.134){col+=vec3(.72,.53,.26)*smoothstep(.16,.18,ring)*(1.-smoothstep(.225,.23,ring));}
+	if(d.y<moon.y+.21*(d.x-moon.x)||dist>.093){col+=vec3(.72,.53,.26)*smoothstep(.106,.117,ring)*(1.-smoothstep(.151,.156,ring));}
 	COLOR=col;
 }

@@ -75,7 +75,9 @@ func run():
 			await process_frame
 			print("Challenge ",stage,i,g.panel.get_rect())
 			assert(g.panel.position.y>=0)
-			if stage==1:
+			if stage==1 or (stage==2 and i==2) or (stage==3 and i==1):
+				if stage==2: g.begin_song()
+				if stage==3: g.concert()
 				for k in g.song.size()+1: g.song_frame(1)
 				for k in g.song: g.sing(k)
 			elif stage==2:
@@ -84,6 +86,11 @@ func run():
 					if not g.defending: break
 					g.world_frame(.05,true)
 			else:
+				if i==2:
+					g.supplies += 18
+					g.trade(18)
+					assert(g.count==3)
+					continue
 				g.repair()
 				g.grid_hint()
 				for k in g.solution.duplicate(): g.switch_node(k)
@@ -95,5 +102,10 @@ func run():
 			if i+1<g.TARGETS[stage]: g._process(.01)
 		assert(g.mode=="menu")
 	assert(g.tech==2)
+	g.garage()
+	g.drive(2)
+	g.load_game()
+	assert(g.hull==2)
+	assert(g.legacy==[2,2,1] and g.city_paths.has(2) and g.city_paths.has(1))
 	print("EVO_PASS ",g.panel.get_rect())
 	quit()

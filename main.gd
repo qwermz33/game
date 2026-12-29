@@ -46,7 +46,7 @@ var legs := []
 var shade: MeshInstance3D
 
 const NAMES = ["Клетка","Существо","Племя","Цивилизация"]
-const TASKS = ["Ешь планктон и мелких соперников. У золотого источника примени импульс для мутации. Берегись патрулей и красных охотников.","Собирай розовые ягоды. У каждого зверька запоминай и повторяй его зов. Три спутника прикроют тебя. Избегай гиганта! Поворот камеры — свайп по центру.","Запасай еду, строй фермы и башни или приглашай соседей на праздник. Перехватывай налётчиков рывком и используй созыв. Ласты ускоряют переправу.","Собирай кристаллы. Подключай районы через торговлю, концерт или ремонт сети. Два уровня науки откроют дальние города."]
+const TASKS = ["Ешь планктон и мелких соперников. У золотого источника примени импульс для мутации. Берегись патрулей и красных охотников.","Собирай розовые ягоды. У каждого зверька запоминай и повторяй его зов. Три спутника прикроют тебя. Избегай гиганта! Поворот камеры — свайп по центру.","Запасай еду, строй фермы и башни или приглашай соседей на праздник. Перехватывай налётчиков рывком и используй созыв. Ласты ускоряют переправу.","Кристаллы дают доход. Фиолетовые метки — рудники. В паузе есть ангар. Развивай науку и подключай города."]
 const ITEMS = ["ДНК","Ягоды","Еда","Кристаллы"]
 const TARGETS = [3,5,5,6]
 const ACTION = ["Импульс","Дружба","Строить","Связь"]
@@ -97,6 +97,16 @@ func build_player():
 		for a in [-1,1]:
 			for b in [-1,1]:
 				blob(player,Vector3(a*.74,0,b*.66),Vector3(.51,.68,.68),INK)
+		if hull==1:
+			for side in [-1,1]:
+				blob(player,Vector3(side*.91,-.07,0),Vector3(.51,.61,2.76),GOLD)
+		elif hull==2:
+			for side in [-1,1]:
+				var wing := blob(player,Vector3(side*1.08,.22,0),Vector3(2,.18,.89),MINT)
+				wing.rotation.y = -side*.41
+				blob(player,Vector3(side*.7,.21,1),Vector3(.28,.28,.84),GOLD)
+		for j in 1+tech:
+			blob(player,Vector3(-.25+j*.25,.5,.75),Vector3.ONE*.2,MINT)
 		player.scale = Vector3.ONE
 		return
 	var skin := Color(PALETTE[design[0]])
@@ -340,7 +350,7 @@ func refresh():
 	if stage==0 and level()==3: title.text = "Клетка   •   Выход на сушу"
 	health.text = "● ".repeat(hp)+"○ ".repeat(max_hp()-hp)
 	if stage==2: health.text += "  Жители %d" % colony
-	if stage==3: health.text = "Технологии  %d / 2" % tech
+	if stage==3: health.text = "%s   •   Наука  %d / 2" % [["Ровер","Катер","Планер"][hull],tech]
 	meter.max_value = need() if stage==0 else TARGETS[stage]
 	meter.value = (dna if level()<3 else need()) if stage==0 else count
 	portal.visible = stage==0 and level()==3
@@ -401,7 +411,7 @@ func pause_game():
 	if mode=="play":
 		save_game()
 		if stage==3:
-			menu("Пауза","Прогресс сохранён.",[["Продолжить",play],["Начать заново",confirm_reset,CORAL]])
+			menu("Пауза","Прогресс сохранён.",[["Продолжить",play],["Ангар",garage,ICE],["Начать заново",confirm_reset,CORAL]])
 			return
 		menu("Пауза","Прогресс сохранён.",[["Продолжить",play],["Редактор",edit_body,ICE],["Начать заново",confirm_reset,CORAL]])
 
@@ -450,6 +460,7 @@ func setup():
 	for c in decor.get_children(): c.queue_free()
 	landscape()
 	paths.clear()
+	beacons.clear()
 	friends.clear()
 	sites.clear()
 	build_player()
@@ -506,6 +517,17 @@ func setup():
 					block(site,v,Vector3(.69,1+j*.35,1.04),Color("8b9db6"))
 					block(site,v+Vector3.UP*(.56+j*.18),Vector3(.48,.1,.76),ICE)
 			if i<count: activate(i)
+	if stage==3:
+		for i in 6:
+			var beacon := Node3D.new()
+			decor.add_child(beacon)
+			var n: Vector3 = frame*WORLDS[(i+3)%6].normalized().rotated(Vector3.UP,.23)
+			beacon.position = HUB+RADIUS*n
+			beacon.basis = Basis(Quaternion(Vector3.UP,n))
+			for j in 5:
+				var shard := blob(beacon,Vector3(sin(j*1.25),0,cos(j*1.25))*.75,Vector3(.59,1.9,.61),GOLD if i not in mines else MINT)
+				shard.rotation.z = sin(j*1.25)*.37
+			beacons.append(beacon)
 	cooldown = 0
 	tick = 0
 	pulse_time = 0
@@ -557,6 +579,8 @@ func enter():
 	colony = 2
 	brood = 0
 	city_paths.clear()
+	mines.clear()
+	hull = 0
 	camps.clear()
 	clear_raid()
 	count = 0
@@ -620,6 +644,7 @@ func use_action(i):
 			return
 		supplies -= 4+2*tech
 		tech += 1
+		build_player()
 		refresh()
 		save_game()
 		say("Ускорение транспорта" if tech==1 else "Двойная выработка энергии")
@@ -762,7 +787,10 @@ func _process(dt):
 	if stage>0:
 		var north := frame.inverse()*Vector3.UP
 		var river := absf(north.z+.092*sin(north.x*14.0)+.044*cos(north.y*18.0))<.042
-		if river and not rushing and design[6]!=0: wish *= .55
+		if river and not rushing and (hull==0 if stage==3 else design[6]!=0): wish *= .55
+		if stage==3:
+			wish *= [1.32,1.8 if river else .96,1.17][hull]
+			player.position.y = .86 if hull==2 else 0.0
 	var bonus: float = [0.0,.54,1.12][design[6]]
 	if stage>0: bonus += .26*(pairs-1)
 	velocity = velocity.lerp(wish*(4.4+traits[0]*1.1+tech+bonus),minf(1,dt*12))
@@ -808,10 +836,10 @@ func _process(dt):
 				supplies -= 3
 				brood = 4
 		else:
-			supplies += count*(2 if tech==2 else 1)+city_paths.count(2)
+			supplies += count*(2 if tech==2 else 1)+city_paths.count(2)+mines.size()*2
 		refresh()
 	for p in food:
-		if p.position.distance_squared_to(player.position)<1.02:
+		if p.position.distance_squared_to(player.position)<(2.6 if stage==3 and hull==2 else 1.02):
 			p.position = surface(spawn_point()) if stage>0 else spawn_point()
 			if stage>0: supplies += 2 if design[4]==1 and stage<3 else 1
 			elif level()<3: dna = mini(need(),dna+1)
@@ -862,6 +890,7 @@ func _process(dt):
 func save_game():
 	var cfg := ConfigFile.new()
 	cfg.set_value("cell","state",[traits,dna,hp,player.position,stage,count,supplies,tech,design,offsets,camps])
+	cfg.set_value("sky","fleet",[hull,mines])
 	cfg.set_value("sky","map",[frame,lair,clock])
 	cfg.set_value("sky","society",[pairs,legacy,colony,brood,city_paths])
 	cfg.save(SAVE)
@@ -870,6 +899,9 @@ func load_game():
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE)!=OK: return
 	var data = cfg.get_value("cell","state")
+	var fleet = cfg.get_value("sky","fleet",[0,[]])
+	hull = fleet[0]
+	mines = fleet[1]
 	var map_data = cfg.get_value("sky","map",[Basis.IDENTITY,Basis.IDENTITY,0.0])
 	frame = map_data[0]
 	lair = map_data[1]
@@ -1110,12 +1142,24 @@ func draw_radar():
 		if p.position.distance_squared_to(player.position)<380: dot_at(p.position,MINT,1.7)
 	for f in fish:
 		if f.visible and f.position.distance_squared_to(player.position)<[484,289,841][design[3]]: dot_at(f.position,CORAL,3.3)
+	for m in beacons:
+		if m.position.length()<35: dot_at(m.position,Color("d995ff"),5)
 	for r in raiders: dot_at(r.position,Color("ff4141"),5)
 	dot_at(objective(),GOLD,6)
 	radar.draw_circle(Vector2.ZERO,4,Color.WHITE)
 
 func world_frame(dt,rushing):
 	pack_wait -= dt
+	if stage==3:
+		for i in beacons.size():
+			var m = beacons[i]
+			if i not in mines and m.position.length()<2:
+				mines.append(i)
+				for k in m.get_children(): k.material_override=paint[MINT]
+				supplies += 4
+				refresh()
+				save_game()
+				say("Рудник открыт  •  +2 каждые 6 секунд")
 	if stage==0:
 		for i in 3:
 			var vent = vents[i]
@@ -1301,7 +1345,9 @@ var capacity: Label
 var limb_button: Button
 var route := 0
 var city_paths := []
-var city_mood := 0
+var hull := 0
+var mines := []
+var beacons := []
 var colony := 2
 var brood := 0.0
 
@@ -1320,7 +1366,7 @@ func roll(step: Vector3):
 func rotate_map(change: Basis):
 	frame = (change*frame).orthonormalized()
 	planet.basis = frame
-	for node in sites:
+	for node in sites+beacons:
 		node.position = HUB+change*(node.position-HUB)
 		node.basis = (change*node.basis).orthonormalized()
 	for p in paths: p.position = HUB+change*(p.position-HUB)
@@ -1365,3 +1411,13 @@ func trade(extra):
 	supplies -= extra
 	route = 2
 	claim()
+
+func garage():
+	menu("Ангар","Смена корпуса бесплатна. Цвет унаследован от существа.",[["Ровер  •  быстрый на суше",drive.bind(0)],["Катер  •  быстрый на воде",drive.bind(1),ICE],["Планер  •  сбор с высоты",drive.bind(2),GOLD],["Назад",play,CORAL]])
+
+func drive(kind):
+	hull = kind
+	build_player()
+	refresh()
+	save_game()
+	play()

@@ -71,9 +71,8 @@ func build(stage: int):
 			bud.radial_segments = 8
 			bud.rings = 4
 			mesh = bud
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.roughness = .85
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://grove.gdshader")
 		mesh.material = mat
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
