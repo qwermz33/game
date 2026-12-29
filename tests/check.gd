@@ -4,7 +4,7 @@ func _initialize():
 	run.call_deferred()
 
 func run():
-	root.size = Vector2i(720,1280)
+	root.size = Vector2i(1280,720)
 	var g = load("res://main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
@@ -14,6 +14,12 @@ func run():
 		quit(1)
 		return
 	g.reset()
+	g.play()
+	g.touch(0,g.stick.position+Vector2(70,0),true)
+	g.touch(1,g.dash.position+Vector2(50,50),true)
+	assert(g.axis.x>0.8 and g.cooldown>2 and g.finger==0)
+	g.touch(0,Vector2.ZERO,false)
+	g.cooldown=0
 	g.set_process(false)
 	await process_frame
 	for i in 3:
@@ -35,5 +41,28 @@ func run():
 	g._process(.01)
 	assert(g.mode=="menu")
 	await process_frame
+	for stage in [1,2,3]:
+		g.advance()
+		await process_frame
+		print("stage ",stage,g.panel.get_rect(),g.buttons[1].get_rect())
+		assert(g.stage==stage and g.panel.position.y>0)
+		g.play()
+		await process_frame
+		assert(g.stick.visible and g.buttons[2].visible)
+		for i in g.TARGETS[stage]:
+			g.player.position = g.sites[i].position
+			if stage==3 and i>=2:
+				g.supplies = 6
+				g.use_action(2)
+			g.supplies = g.cost()
+			g.use_action(1)
+			assert(g.count==i+1)
+			g.load_game()
+			g.setup()
+			await process_frame
+			assert(g.stage==stage and g.count==i+1)
+			if i+1<g.TARGETS[stage]: g._process(.01)
+		assert(g.mode=="menu")
+	assert(g.tech==2)
 	print("EVO_PASS ",g.panel.get_rect())
 	quit()
