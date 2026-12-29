@@ -45,7 +45,7 @@ func run():
 	assert(g.level()==3)
 	g.traits = [0,0,0]
 	g.load_game()
-	assert(g.level()==3 and g.hp==6)
+	assert(g.level()==3 and g.hp==g.max_hp())
 	g.burst()
 	g.fish[0].position = g.player.position
 	g._process(.02)
@@ -62,8 +62,11 @@ func run():
 		g.play()
 		await process_frame
 		assert(g.stick.visible and g.buttons[2].visible)
+		var home = g.objective()
+		for step in 90: g.roll(Vector3.FORWARD*g.RADIUS*TAU/90)
+		assert(home.distance_to(g.objective())<.01)
 		for i in g.TARGETS[stage]:
-			g.player.position = g.sites[i].position
+			g.rotate_map(Basis(Quaternion((g.objective()-g.HUB).normalized(),Vector3.UP)))
 			if stage==3 and i in [2,4]:
 				g.supplies = 6
 				g.use_action(2)
@@ -81,6 +84,7 @@ func run():
 					if not g.defending: break
 					g.world_frame(.05,true)
 			else:
+				g.repair()
 				g.grid_hint()
 				for k in g.solution.duplicate(): g.switch_node(k)
 			assert(g.count==i+1)

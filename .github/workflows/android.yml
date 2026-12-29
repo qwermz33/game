@@ -78,12 +78,12 @@ jobs:
           path: ${{ runner.temp }}/EVO.apk
           if-no-files-found: error
 
-      - name: Publish EVO 0.4.1
-        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Ship EVO 0.4.1 living biomes'
+      - name: Publish EVO 0.5
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Ship EVO 0.5 sky gardens'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.4.1 "$RUNNER_TEMP/EVO.apk" --target "$GITHUB_SHA" --title 'EVO 0.4.1 — Миры' --notes 'Android ARM64. Обновлённые биомы, оборона лагерей, голоса стаи и головоломки энергосети. Устанавливается отдельно от 0.3.'
-          gh release download v0.4.1 -p EVO.apk -D verified
+          gh release create v0.5 "$RUNNER_TEMP/EVO.apk" --target "$GITHUB_SHA" --title 'EVO 0.5 — Миры' --notes 'Android ARM64. Сферический мир, цикл дня и ночи, навыки и наследие. Устанавливается отдельно от 0.4.1.'
+          gh release download v0.5 -p EVO.apk -D verified
           cmp "$RUNNER_TEMP/EVO.apk" verified/EVO.apk
-          gh release view v0.4.1 --json assets --jq '.assets[].url'
+          gh release view v0.5 --json assets --jq '.assets[].url'

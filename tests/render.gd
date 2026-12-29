@@ -13,7 +13,11 @@ func run():
 			g.enter()
 			g.play()
 			g.grace=0
-			if i>0: g.player.position=g.objective()+Vector3(0,0,4)
+			if i>0:
+				g.rotate_map(Basis(Quaternion((g.objective()-g.HUB).normalized(),Vector3.UP)))
+				g.roll(Vector3(0,0,4))
+				g.clock = 92 if i==3 else 3
+				g.pitch = .17
 			g.camera_follow()
 		await process_frame
 		await RenderingServer.frame_post_draw
