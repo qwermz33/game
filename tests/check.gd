@@ -30,8 +30,13 @@ func run():
 	await process_frame
 	for i in 3:
 		for j in g.need():
+			g.grace = 1
 			g.food[0].position = g.player.position
 			g._process(.01)
+		assert(g.dna==g.need())
+		g.player.position = g.objective()
+		g.pulse_time=0
+		g.use_action(1)
 		assert(g.mode=="menu")
 		g.mutate(i)
 		await process_frame
@@ -57,14 +62,28 @@ func run():
 		assert(g.stick.visible and g.buttons[2].visible)
 		for i in g.TARGETS[stage]:
 			g.player.position = g.sites[i].position
-			if stage==3 and i>=2:
+			if stage==3 and i in [2,4]:
 				g.supplies = 6
 				g.use_action(2)
 			g.supplies = g.cost()
 			g.use_action(1)
+			await process_frame
+			print("Challenge ",stage,i,g.panel.get_rect())
+			assert(g.panel.position.y>=0)
+			if stage==1:
+				for k in g.song.size()+1: g.song_frame(1)
+				for k in g.song: g.sing(k)
+			elif stage==2:
+				g.start_raid(i%2)
+				for step in 1200:
+					if not g.defending: break
+					g.world_frame(.05,true)
+			else:
+				g.grid_hint()
+				for k in g.solution.duplicate(): g.switch_node(k)
 			assert(g.count==i+1)
 			g.load_game()
-			g.setup()
+			if i==1: g.setup()
 			await process_frame
 			assert(g.stage==stage and g.count==i+1)
 			if i+1<g.TARGETS[stage]: g._process(.01)

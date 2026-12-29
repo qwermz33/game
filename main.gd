@@ -5,7 +5,7 @@ const CORAL = Color("ff6176")
 const GOLD = Color("ffcf68")
 const ICE = Color("9aecff")
 const INK = Color("092438")
-const GOAL = Vector3(0,0,-18)
+const GOAL = Vector3(0,0,-31)
 var design := [0,0,1,0,0,0,0]
 var offsets := [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
 const PALETTE = ["17ccb7","ff784f","b287ff","ffca42","4baaff","fa709d"]
@@ -44,11 +44,11 @@ var notice := 0.0
 var tick := 0.0
 var legs := []
 var shade: MeshInstance3D
-var floor_mat := StandardMaterial3D.new()
+
 const NAMES = ["Клетка","Существо","Племя","Цивилизация"]
-const TASKS = ["Собирай планктон и выбери три мутации. Импульс отгоняет охотников. После третьей мутации плыви к золотому кольцу.","Собери 3 ягоды и подойди к золотому кольцу. Кнопкой «Дружба» позови зверька в стаю. Найди троих. Крик отпугивает хищников.","Собирай древесину и строй на золотых площадках. Каждая хижина даёт древесину. Созыв отправляет племя за ближайшими ресурсами.","Собирай энергию. Развивай технологии и соединяй города у золотых колец. Города дают энергию. Нужны 4 города и 2 технологии."]
+const TASKS = ["Собери ДНК из зелёного планктона. У золотого источника примени импульс для мутации. Берегись патрулей и красных охотников.","Собирай розовые ягоды. У каждого зверька запоминай и повторяй его зов. Стая поможет отгонять врагов. Поворот камеры — свайп по центру.","Собирай древесину, выбирай тип лагеря и защищай его. Перехватывай налётчиков рывком и используй созыв. Река замедляет движение вне мостов.","Добывай энергию. Развивай науку и подключай районы, включая все узлы на панели. Касание переключает узел и соседей по сторонам."]
 const ITEMS = ["ДНК","Ягоды","Дерево","Энергия"]
-const TARGETS = [3,3,3,4]
+const TARGETS = [3,5,5,6]
 const ACTION = ["Импульс","Дружба","Строить","Связь"]
 const OTHER = ["","Крик","Созыв","Наука"]
 var mode := "intro"
@@ -101,7 +101,11 @@ func build_player():
 		return
 	var skin := Color(PALETTE[design[0]])
 	var shape: Vector3 = [Vector3(1.35,1.15,1.68),Vector3(1.58,1.52,1.55),Vector3(1.08,1.08,2.12)][design[1]]
-	blob(player,Vector3.ZERO,shape,skin)
+	var body_mesh := blob(player,Vector3.ZERO,shape,skin)
+	var scales := ShaderMaterial.new()
+	scales.shader = load("res://scales.gdshader")
+	scales.set_shader_parameter("pigment",Vector3(skin.r,skin.g,skin.b))
+	body_mesh.material_override = scales
 	blob(player,Vector3(0,-.17,-.13),shape*Vector3(.84,.82,.91),skin.lightened(.5))
 	for i in 4:
 		var t := (i-1.5)*.24
@@ -152,15 +156,15 @@ func build_player():
 	player.scale = Vector3.ONE*(1+.075*level())*(.87+.13*design[2])
 
 func spawn_point() -> Vector3:
-	var p := Vector3(randf_range(-18,18),0,randf_range(-18,18))
+	var p := Vector3(randf_range(-32,32),0,randf_range(-32,32))
 	while p.distance_to(player.position)<4:
-		p = Vector3(randf_range(-18,18),0,randf_range(-18,18))
+		p = Vector3(randf_range(-32,32),0,randf_range(-32,32))
 	return p
 
 func _ready():
 	randomize()
-	sphere.radial_segments = 12
-	sphere.rings = 6
+	sphere.radial_segments = 20
+	sphere.rings = 10
 	cam = Camera3D.new()
 	add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -168,7 +172,11 @@ func _ready():
 	cam.size = 13
 	cam.rotation.x = -PI/2
 	cam.position.y = 24
-	var light := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
+	var light := sun
+	light.shadow_enabled = true
+	light.directional_shadow_max_distance = 46
+	light.light_color = Color("ffe6c0")
 	add_child(light)
 	light.rotation_degrees = Vector3(-54,-30,0)
 	light.light_energy = 1.3
@@ -177,7 +185,14 @@ func _ready():
 	world.environment = Environment.new()
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = Color("98c5ef")
-	world.environment.ambient_light_energy = .66
+	world.environment.ambient_light_energy = .73
+	env = world.environment
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = ProceduralSkyMaterial.new()
+	env.fog_enabled = true
+	env.fog_density = .009
+	env.fog_light_color = Color("a6cdea")
 	player = Node3D.new()
 	add_child(player)
 	shade = blob(self,Vector3.ZERO,Vector3(1.7,.035,1.9),Color("163330"))
@@ -186,24 +201,12 @@ func _ready():
 	for i in 24:
 		blob(pulse,Vector3(sin(i*TAU/24),0,cos(i*TAU/24)),Vector3.ONE*.065,ICE)
 	pulse.hide()
-	var ground := MeshInstance3D.new()
-	ground.mesh = PlaneMesh.new()
-	ground.scale = Vector3(60,1,60)
-	ground.material_override = floor_mat
-	ground.position.y = -2
-	add_child(ground)
-	for s in [-1,1]:
-		for i in 39:
-			for flip in [false,true]:
-				var p := Vector3(i-19,-.7,s*19.6)
-				if flip: p = Vector3(p.z,p.y,p.x)
-				blob(self,p,Vector3(1.55,1.4,1.54),Color("146073"))
-	for i in 94:
+	for i in 228:
 		var seedling := blob(self,spawn_point(),Vector3(.34,.32,.43),MINT)
 		food.append(seedling)
 	for i in 6:
 		food[i].position = Vector3(sin(i*1.04)*3,0,cos(i*1.04)*3)
-	for i in 13:
+	for i in 31:
 		var f := Node3D.new()
 		add_child(f)
 		f.position = spawn_point()
@@ -220,6 +223,7 @@ func _ready():
 	for i in 18:
 		blob(portal,Vector3(sin(i*TAU/18),0,cos(i*TAU/18)),Vector3.ONE*.28,GOLD)
 	make_ui()
+	make_radar()
 	load_game()
 	setup()
 	if FileAccess.file_exists(SAVE): intro()
@@ -229,7 +233,7 @@ func level() -> int:
 	return traits[0]+traits[1]+traits[2]
 
 func need() -> int:
-	return 5+level()*3
+	return 10+level()*5
 
 func max_hp() -> int:
 	return 4+2*traits[1]
@@ -373,9 +377,6 @@ func center_panel(p):
 		p.position = (ui.size-p.size)/2
 
 func play():
-	if stage==0 and dna>=need() and level()<3:
-		evolve()
-		return
 	if is_instance_valid(panel): panel.queue_free()
 	mode = "play"
 	stick.show()
@@ -432,6 +433,7 @@ func block(parent: Node3D, at: Vector3, size: Vector3, tint: Color):
 	m.scale = size
 
 func setup():
+	clear_raid()
 	heading = 0
 	orbit = -1
 	for c in decor.get_children(): c.queue_free()
@@ -439,18 +441,6 @@ func setup():
 	friends.clear()
 	sites.clear()
 	build_player()
-	floor_mat.albedo_color = Color(["06334b","206246","645639","253c56"][stage])
-	for i in 115:
-		var p := Vector3(randf_range(-24,24),-1.6,randf_range(-24,24))
-		if stage==3:
-			if i<11:
-				block(decor,Vector3(i*4-20,-1.7,0),Vector3(.32,.08,39),INK)
-				block(decor,Vector3(0,-1.7,i*4-20),Vector3(39,.08,.32),INK)
-		else:
-			blob(decor,p,Vector3(randf_range(.3,2.4),.15,1.3),Color(["0a4760","347957","84633f"][stage]))
-			if stage>0 and i%4==0:
-				blob(decor,p+Vector3.UP*.5,Vector3(1.7,1.6,1.7),Color("134638"))
-				blob(decor,p+Vector3.UP*1.1,Vector3.ONE,Color("378657"))
 	for i in food.size():
 		var f = food[i]
 		f.position = spawn_point()
@@ -461,14 +451,24 @@ func setup():
 		mat.emission_enabled = true
 		mat.emission = mat.albedo_color*.43
 		f.material_override = mat
+		for old in f.get_children(): old.queue_free()
+		if stage==1:
+			blob(f,Vector3(.34,.32,0),Vector3(.76,.19,.54),MINT)
+			blob(f,Vector3(-.2,.27,-.28),Vector3.ONE*.2,Color.WHITE)
+		elif stage==2:
+			for z in [-.29,.29]:
+				blob(f,Vector3(0,0,z),Vector3(1.05,1.04,.09),Color("8a5229"))
+		elif stage==3:
+			block(f,Vector3.ZERO,Vector3(.77,.77,.77),ICE)
+			f.rotation.z = PI/4
 	for i in fish.size():
-		fish[i].visible = i<[13,9,6,0][stage]
+		fish[i].visible = i<[31,24,17,0][stage]
 		fish[i].position = spawn_point()
 	if stage>0:
 		for i in TARGETS[stage]:
 			var site := Node3D.new()
 			decor.add_child(site)
-			site.position = [Vector3(-8,0,-6),Vector3(10,0,-9),Vector3(3,0,12),Vector3(-13,0,9)][i]
+			site.position = LOCS[(i+stage*2)%6]
 			sites.append(site)
 			var ring := Node3D.new()
 			site.add_child(ring)
@@ -476,11 +476,17 @@ func setup():
 			for k in 16:
 				blob(ring,Vector3(sin(k*PI/8),0,cos(k*PI/8))*1.6,Vector3.ONE*.29,GOLD)
 			if stage==1:
-				blob(site,Vector3.ZERO,Vector3(1.25,1,1.46),ICE)
+				var fur := Color(PALETTE[i])
+				blob(site,Vector3.ZERO,Vector3(1.25,1,1.46),fur)
+				for side in [-1,1]:
+					blob(site,Vector3(side*.41,.46,.12),Vector3(.32,.68,.28),fur.lightened(.3))
+					blob(site,Vector3(side*.42,-.33,0),Vector3(.43,.64,.74),fur.darkened(.22))
 				for s in [-1,1]: eye(site,s)
 			if stage==3:
-				for j in 3:
-					var v := Vector3((j-1)*.76,0,(j%2)*.84-.35)
+				for j in 8:
+					var v := Vector3(sin(j*PI/4)*2,0,cos(j*PI/4)*2)
+					for k in range(1,3+j):
+						block(site,v+Vector3.UP*(k*.17-.55),Vector3(.73,.048,1.09),ICE if (j+k)%3 else GOLD)
 					block(site,v,Vector3(.69,1+j*.35,1.04),Color("8b9db6"))
 					block(site,v+Vector3.UP*(.56+j*.18),Vector3(.48,.1,.76),ICE)
 			if i<count: activate(i)
@@ -507,16 +513,23 @@ func activate(i):
 		roof.mesh = cone
 		site.add_child(roof)
 		roof.position.y = 1.1
-		roof.material_override = paint[CORAL]
+		roof.material_override = paint[ICE] if camps[i]==1 else paint[CORAL]
+		for k in 8:
+			var post := Vector3(sin(k*PI/4),0,cos(k*PI/4))*2.2
+			block(site,post,Vector3(.27,1.4,.27),Color("855139"))
+			blob(site,post+Vector3.UP*.78,Vector3.ONE*.32,GOLD)
 		for s in [-1,1]:
 			blob(site,Vector3(1.4*s,0,1.1),Vector3.ONE*.64,MINT)
 	else:
 		var v: Vector3 = site.position
 		block(decor,v*.5+Vector3.DOWN,Vector3(.24,.12,v.length()),MINT)
+		decor.get_child(-1).position.y = -.31
 		decor.get_child(-1).rotation.y = atan2(v.x,v.z)
 		blob(site,Vector3.UP*1.6,Vector3.ONE*.83,MINT)
 
 func enter():
+	camps.clear()
+	clear_raid()
 	count = 0
 	supplies = 0
 	tech = 0
@@ -544,7 +557,7 @@ func complete():
 		menu("Этап пройден",["Твоя клетка готова выйти на берег.","Стая готова основать поселение.","Поселение выросло в город."][stage],[["Дальше   •   "+NAMES[stage+1],advance]])
 
 func cost() -> int:
-	return [0,3,5+count,5+count*2][stage]
+	return [0,5+count,9+count*2,9+count*3][stage]
 
 func say(msg):
 	hint.text = msg
@@ -557,7 +570,7 @@ func use_action(i):
 		return
 	if i==1 and stage>0:
 		if count>=sites.size(): return
-		if stage==3 and count>=tech+2:
+		if stage==3 and count>=2+tech*2:
 			say("Сначала улучши науку")
 			return
 		if supplies<cost():
@@ -566,12 +579,11 @@ func use_action(i):
 		if player.position.distance_to(sites[count].position)>2.8:
 			say("Подойди к отмеченному кольцу")
 			return
-		supplies -= cost()
-		activate(count)
-		count += 1
-		refresh()
-		save_game()
-		if count==TARGETS[stage]: complete()
+		if stage==1: begin_song()
+		elif stage==2:
+			if defending: say("Защити лагерь")
+			else: menu("Проект лагеря","Останови налётчиков до того, как они доберутся до ворот. Выбранная постройка останется после победы.",[["Мастерская  •  +2 дерева",start_raid.bind(0)],["Башня  •  автообстрел",start_raid.bind(1),ICE],["Назад",play,GOLD]])
+		else: begin_grid()
 	elif stage==3:
 		if tech>=2: return
 		if supplies<4+2*tech:
@@ -583,7 +595,13 @@ func use_action(i):
 		save_game()
 		say("Ускорение транспорта" if tech==1 else "Двойная выработка энергии")
 	elif pulse_time<=0:
-		pulse_time = 5
+		if stage==0 and level()<3 and dna>=need() and player.position.distance_to(LOCS[level()])<3:
+			evolve()
+			return
+		if defending:
+			for r in raiders.duplicate():
+				if player.position.distance_to(r.position)<5: remove_raider(r)
+		pulse_time = 3.2 if stage==2 else 5
 		pulse.position = player.position
 		for f in fish:
 			if f.position.distance_to(player.position)<5: f.position = spawn_point()
@@ -645,12 +663,12 @@ func touch(id,p,pressed):
 
 func camera_follow():
 	shade.visible = stage>0
-	shade.position = player.position+Vector3(0,-1.52,0)
+	shade.position = player.position+Vector3(0,-.59,0)
 	shade.rotation.y = player.rotation.y
 	if stage>0:
 		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 		cam.fov = 58
-		cam.position = player.position+Vector3(0,6.6,8.2).rotated(Vector3.UP,heading)
+		cam.position = player.position+Vector3(0,5.25,7.1).rotated(Vector3.UP,heading)
 		cam.look_at(player.position+Vector3(0,0,-1.7).rotated(Vector3.UP,heading))
 		return
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -661,24 +679,31 @@ func camera_follow():
 
 func guide():
 	if notice>0: return
-	if stage==0 and level()<3:
-		hint.text = "Собирай зелёный планктон"
+	if defending:
+		hint.text = "Ворота %d   •   Налётчики %d   •   Рывок или созыв" % [gate,remaining+raiders.size()]
 		return
-	if stage==3 and count==4:
+	if stage==3 and count==TARGETS[3]:
 		hint.text = "Все города подключены"
 		return
-	var diff: Vector3 = (GOAL if stage==0 else sites[count].position)-player.position
+	var diff: Vector3 = objective()-player.position
 	diff = diff.rotated(Vector3.UP,-heading)
 	var arrows := ["↑","↗","→","↘","↓","↙","←","↖"]
 	var arrow = arrows[posmod(roundi(atan2(diff.x,-diff.z)*4/PI),8)]
 	hint.text = "%s  %d м   •   %s" % [arrow,ceili(diff.length()),["К берегу","Розовые ягоды","Оранжевые брёвна","Голубая энергия"][stage]]
+	if stage==0 and level()<3:
+		hint.text = "%s  %d м   •   %s" % [arrow,ceili(diff.length()),"Импульс у источника" if dna>=need() else "Собирай планктон"]
 	if stage>0:
 		for i in sites.size():
 			sites[i].get_child(0).visible = i==count
-		if stage==3 and count>=tech+2: hint.text = "Улучши науку"
+		if stage==3 and count>=2+tech*2: hint.text = "Улучши науку"
 		elif diff.length()<2.8 and supplies>=cost(): hint.text = "Нажми «"+ACTION[stage]+"»"
 
 func _process(dt):
+	radar.visible = mode=="play"
+	if radar.visible: radar.queue_redraw()
+	if mode=="song":
+		song_frame(dt)
+		return
 	if mode=="edit":
 		clock += dt
 		for i in tails.size(): tails[i].rotation.y = sin(clock*6+i)*.4
@@ -689,8 +714,9 @@ func _process(dt):
 	notice -= dt
 	cooldown = maxf(0,cooldown-dt)
 	pulse_time = maxf(0,pulse_time-dt)
-	pulse.visible = pulse_time>4.5
-	if pulse.visible: pulse.scale = Vector3.ONE*maxf(.1,(5-pulse_time)*10)
+	var length := 3.2 if stage==2 else 5.0
+	pulse.visible = pulse_time>length-.5
+	if pulse.visible: pulse.scale = Vector3.ONE*maxf(.1,(length-pulse_time)*10)
 	grace -= dt
 	dash.text = "Рывок" if cooldown<=0 else "%.1f с" % cooldown
 	if stage<3:
@@ -702,18 +728,24 @@ func _process(dt):
 		player.rotation.y = lerp_angle(player.rotation.y,atan2(-wish.x,-wish.z),minf(1,dt*15))
 	var rushing := cooldown>2.07
 	if rushing: wish = -player.basis.z.normalized()*2.9
+	var river := stage>0 and absf(player.position.z-9-4*sin(.16*player.position.x))<2 and absf(wrapf(player.position.x+10,0,20)-10)>1.3
+	if river and not rushing: wish *= .45
 	velocity = velocity.lerp(wish*(4.4+traits[0]*1.1+tech),minf(1,dt*12))
-	player.position = (player.position+velocity*dt).clamp(Vector3(-18.7,0,-18.7),Vector3(18.7,0,18.7))
+	player.position = (player.position+velocity*dt).clamp(Vector3(-33.5,0,-33.5),Vector3(33.5,0,33.5))
 	camera_follow()
 	for i in tails.size():
 		tails[i].rotation.y = sin(clock*11+i)*.35+(i-(tails.size()-1)*.5)*.51
 	for i in legs.size():
 		legs[i].position.z = (.54 if i%2 else -.54)+sin(clock*14+i*2)*.18*minf(1,velocity.length())
+	for j in friends.size():
+		friends[j].rotation.y = player.rotation.y
 	var lead := player.position
 	for f in friends:
 		if f.position.distance_to(lead)>1.65: f.position = f.position.move_toward(lead,dt*6)
 		lead = f.position
 	portal.rotation.y += dt
+	world_frame(dt,rushing)
+	if mode!="play": return
 	guide()
 	if stage==0 and level()==3 and GOAL.distance_to(player.position)<1.25:
 		complete()
@@ -721,29 +753,31 @@ func _process(dt):
 	tick += dt
 	if stage>=2 and tick>=6:
 		tick = 0
-		supplies += count*(2 if tech==2 else 1)
+		supplies += camps.count(0)*2 if stage==2 else count*(2 if tech==2 else 1)
 		refresh()
 	for p in food:
 		if p.position.distance_squared_to(player.position)<1.02:
 			p.position = spawn_point()
 			if stage>0: supplies += 1
-			elif level()<3: dna += 1
+			elif level()<3: dna = mini(need(),dna+1)
 			if stage>0 or level()==3 or dna%3==0: hp = mini(max_hp(),hp+1)
 			refresh()
 			save_game()
-			if stage==0 and dna>=need():
-				evolve()
-				return
+			if stage==0 and dna>=need(): say("ДНК собрана. Найди источник")
 	for f in fish:
 		if not f.visible: continue
 		var offset: Vector3 = player.position-f.position
 		var dist := offset.length()
-		if dist<5.2:
+		if stage==1 and friends.size()>0 and dist<2.8 and pack_wait<=0:
+			pack_wait = 7.0-friends.size()
+			f.position = spawn_point()
+			continue
+		if dist<7.2:
 			f.rotation.y = lerp_angle(f.rotation.y,atan2(-offset.x,-offset.z),minf(1,dt*3))
 		else:
 			f.rotation.y += dt*.35
-		f.position -= f.basis.z*dt*(2.25 if dist<5.2 else 1.1)
-		if absf(f.position.x)>19 or absf(f.position.z)>19: f.position = spawn_point()
+		f.position -= f.basis.z*dt*(3.15 if dist<7.2 else 1.4)
+		if absf(f.position.x)>34 or absf(f.position.z)>34: f.position = spawn_point()
 		if dist<1.38:
 			if rushing and traits[2]>0:
 				f.position = spawn_point()
@@ -751,16 +785,16 @@ func _process(dt):
 				elif level()<3: dna = mini(need(),dna+1+traits[2])
 				refresh()
 				save_game()
-				if stage==0 and dna>=need():
-					evolve()
-					return
+				if stage==0 and dna>=need(): say("Заряди источник импульсом")
 			elif grace<=0 and not rushing:
 				hp -= 1
 				grace = 1.6
 				f.position = spawn_point()
 				if hp<=0:
 					hp = max_hp()
-					dna = 0
+					clear_raid()
+					dna = maxi(0,dna-4)
+					supplies = maxi(0,supplies-3)
 					player.position = Vector3.ZERO
 					camera_follow()
 					menu("Новая попытка","Возвращение в центр. Мутации и постройки сохранены.",[["Возродиться",play]])
@@ -770,7 +804,7 @@ func _process(dt):
 
 func save_game():
 	var cfg := ConfigFile.new()
-	cfg.set_value("cell","state",[traits,dna,hp,player.position,stage,count,supplies,tech,design,offsets])
+	cfg.set_value("cell","state",[traits,dna,hp,player.position,stage,count,supplies,tech,design,offsets,camps])
 	cfg.save(SAVE)
 
 func load_game():
@@ -789,34 +823,36 @@ func load_game():
 	if data.size()>=10:
 		design = data[8]
 		offsets = data[9]
+	if data.size()>10: camps = data[10]
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pause_game()
 
 func landscape():
-	if stage==0: return
-	for i in 36:
-		var theta := TAU*i/36
-		var m := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.radial_segments = 7
-		cone.bottom_radius = randf_range(3.2,5.1)
-		cone.top_radius = .38
-		cone.height = randf_range(3.0,8.0)
-		m.mesh = cone
-		decor.add_child(m)
-		m.position = Vector3(sin(theta)*29,cone.height*.5-2,cos(theta)*29)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("416378").lightened(randf_range(.0,.2))
-		m.material_override = mat
-	for i in 40:
-		var x := i-20.0
-		blob(decor,Vector3(x,-1.89,4.0+sin(x*.3)*2),Vector3(2.5,.15,2.4),Color("2faace"))
-	for x in [-12,0,12]:
-		block(decor,Vector3(x,-1.7,4.0+sin(x*.3)*2),Vector3(2,.2,3.8),Color("ca905d"))
+	vents.clear()
+	var biome = preload("res://biome.gd").new()
+	decor.add_child(biome)
+	biome.build(stage)
+	env.fog_light_color = Color(["056487","9fcee0","ffc693","6c75c1"][stage])
+	env.fog_density = .009 if stage==0 else .015
+	sun.light_energy = [1.05,1.25,1.14,.68][stage]
+	if stage==0:
+		for i in 3:
+			var p := Node3D.new()
+			decor.add_child(p)
+			p.position = LOCS[i]
+			vents.append(p)
+			for j in 12:
+				blob(p,Vector3(sin(j*PI/6),0,cos(j*PI/6))*1.65,Vector3(.28,.65,.52),GOLD)
+			blob(p,Vector3.ZERO,Vector3.ONE*.84,ICE)
+	else:
+		for x in [-20,0,20]:
+			for k in 13:
+				block(decor,Vector3(x,-.57,9+4*sin(x*.16)+(k-6)*.44),Vector3(2.56,.26,.4),Color("be8555"))
 
 func edit_body():
+	if defending: clear_raid()
 	if is_instance_valid(panel): panel.queue_free()
 	for n in [stick,dash,pause,hint,title,health,meter,buttons[1],buttons[2]]: n.hide()
 	mode = "edit"
@@ -904,3 +940,238 @@ func apply_body():
 	camera_follow()
 	save_game()
 	intro()
+
+const LOCS = [Vector3(-23,0,-12),Vector3(24,0,18),Vector3(-12,0,27),Vector3(18,0,-26),Vector3(-27,0,14),Vector3(1,0,-25)]
+var vents := []
+var sun: DirectionalLight3D
+var env: Environment
+var radar: Control
+var pack_wait := 0.0
+var camps := []
+var defending := false
+var raiders := []
+var remaining := 0
+var gate := 0
+var project := 0
+var next_wave := 0.0
+var tower := 0.0
+var song := []
+var played := 0
+var beat_clock := 0.0
+var answer := 0
+var grid := []
+var cells := []
+var solution := []
+var side := 3
+var tones := {}
+
+func objective() -> Vector3:
+	if stage==0: return GOAL if level()==3 else LOCS[level()]
+	return sites[count].position if count<sites.size() else Vector3.ZERO
+
+func make_radar():
+	radar = Control.new()
+	ui.add_child(radar)
+	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radar.position = Vector2(ui.size.x-244,107)
+	radar.set_anchors_preset(Control.PRESET_TOP_RIGHT,true)
+	radar.draw.connect(draw_radar)
+	radar.hide()
+	for l in [title,health,hint]:
+		l.add_theme_constant_override("outline_size",6)
+		l.add_theme_color_override("font_outline_color",Color("092438"))
+	for i in 4:
+		var audio := AudioStreamPlayer.new()
+		var wave := AudioStreamWAV.new()
+		wave.mix_rate = 22050
+		wave.format = AudioStreamWAV.FORMAT_16_BITS
+		var bytes := PackedByteArray()
+		bytes.resize(15434)
+		for k in 7717:
+			var a: float = TAU*[330,440,554,740][i]*k/22050
+			bytes.encode_s16(k*2,int(10500*(sin(a)+.21*sin(2*a))*minf(1,k*.01)*exp(-k*.00068)))
+		wave.data = bytes
+		audio.stream = wave
+		add_child(audio)
+		tones[i] = audio
+
+func dot_at(p: Vector3,c: Color,r: float):
+	var d := (p-player.position).rotated(Vector3.UP,-heading)
+	radar.draw_circle(Vector2(d.x,d.z).limit_length(36)*2.1,r,c)
+
+func draw_radar():
+	radar.draw_circle(Vector2.ZERO,83,Color("061c32da"))
+	radar.draw_arc(Vector2.ZERO,81,0,TAU,64,ICE,2,true)
+	radar.draw_arc(Vector2.ZERO,42,0,TAU,48,Color("97fff94c"),1)
+	for p in food:
+		if p.position.distance_squared_to(player.position)<380: dot_at(p.position,MINT,1.7)
+	for f in fish:
+		if f.visible and f.position.distance_squared_to(player.position)<510: dot_at(f.position,CORAL,3.3)
+	for r in raiders: dot_at(r.position,Color("ff4141"),5)
+	dot_at(objective(),GOLD,6)
+	radar.draw_circle(Vector2.ZERO,4,Color.WHITE)
+
+func world_frame(dt,rushing):
+	pack_wait -= dt
+	if stage==0:
+		for i in 3:
+			var vent = vents[i]
+			vent.visible = i==level()
+			vent.rotation.y += dt*.6
+			if i==level():
+				for j in 3:
+					var f = fish[j]
+					if f.position.distance_to(vent.position)>6 or f.position.distance_to(vent.position)<2:
+						f.position = vent.position+Vector3(3.9,0,0).rotated(Vector3.UP,clock+j*TAU/3)
+	if not defending: return
+	next_wave -= dt
+	tower -= dt
+	var center := objective()
+	if remaining>0 and next_wave<=0:
+		var r := Node3D.new()
+		decor.add_child(r)
+		r.position = center+Vector3(10,0,0).rotated(Vector3.UP,remaining*2.39+count)
+		blob(r,Vector3.ZERO,Vector3(1.34,1,1.56),CORAL)
+		for d in [-1,1]:
+			eye(r,d)
+			blob(r,Vector3(d*.5,.34,0),Vector3(.28,.92,.3),GOLD)
+		r.look_at(center)
+		raiders.append(r)
+		remaining -= 1
+		next_wave = 2.6-count*.24
+	for r in raiders.duplicate():
+		r.position = r.position.move_toward(center,dt*(1.54+count*.18))
+		if rushing and r.position.distance_to(player.position)<2.6:
+			remove_raider(r)
+		elif (project==1 or camps.has(1)) and tower<=0 and r.position.distance_to(center)<5:
+			tower = 6.8-camps.count(1)*.7
+			remove_raider(r)
+		elif r.position.distance_to(center)<.91:
+			gate -= 1
+			remove_raider(r)
+	if gate<=0:
+		clear_raid()
+		menu("Лагерь разрушен","Древесина осталась у тебя. Перехватывай врагов у кольца рывком и созывом.",[["Повторить",start_raid.bind(project)],["Вернуться",play,ICE]])
+	elif remaining==0 and raiders.is_empty():
+		defending = false
+		camps.append(project)
+		claim()
+
+func start_raid(kind):
+	project = kind
+	defending = true
+	remaining = 7+count*2
+	gate = 4
+	next_wave = 0
+	tower = 0
+	play()
+
+func remove_raider(r):
+	raiders.erase(r)
+	r.queue_free()
+
+func clear_raid():
+	for r in raiders.duplicate(): remove_raider(r)
+	defending = false
+
+func claim():
+	supplies -= cost()
+	activate(count)
+	count += 1
+	refresh()
+	save_game()
+	tones[3].play()
+	if count==TARGETS[stage]: complete()
+	elif mode!="play": play()
+
+func begin_song():
+	song.clear()
+	for i in 3+count: song.append(randi_range(0,2))
+	replay()
+
+func replay():
+	played = 0
+	answer = 0
+	beat_clock = .42
+	menu("Зов стаи","Запомни последовательность",[["Лист",sing.bind(0)],["Вода",sing.bind(1),ICE],["Солнце",sing.bind(2),GOLD],["Выйти",play,CORAL]])
+	mode = "song"
+
+func song_frame(dt):
+	beat_clock -= dt
+	if beat_clock>0 or played>song.size(): return
+	var info = panel.get_child(0).get_child(1)
+	if played==song.size(): info.text = "Повтори зов кнопками"
+	else:
+		var n = song[played]
+		tones[n].play()
+		info.text = "%d   /   %d      •      %s" % [played+1,song.size(),["Лист","Вода","Солнце"][n]]
+		info.add_theme_color_override("font_color",[MINT,ICE,GOLD][n])
+	beat_clock = .86
+	played += 1
+
+func sing(n):
+	if played<=song.size() or mode!="song": return
+	tones[n].play()
+	if n!=song[answer]:
+		menu("Попробуй ещё","Слушай ритм и следи за названиями.",[["Повторить зов",replay],["Вернуться",play,ICE]])
+		return
+	answer += 1
+	panel.get_child(0).get_child(1).text = "Верно   %d / %d" % [answer,song.size()]
+	if answer==song.size(): claim()
+
+func flip(k):
+	for j in grid.size():
+		if absi(j%side-k%side)+absi(floori(j/float(side))-floori(k/float(side)))<=1: grid[j] = not grid[j]
+
+func begin_grid():
+	side = 3 if count<3 else 4
+	grid.resize(side*side)
+	grid.fill(true)
+	solution.clear()
+	var choices := range(grid.size())
+	choices.shuffle()
+	for k in choices.slice(0,2+count):
+		flip(k)
+		solution.append(k)
+	if not grid.has(false):
+		flip(0)
+		solution = [0]
+	grid_menu()
+
+func grid_menu():
+	menu("Энергосеть","Зажги все узлы. Нажатие меняет крест из пяти клеток.",[["Подсказка",grid_hint,ICE],["Выйти",play,GOLD]])
+	mode = "grid"
+	var v = panel.get_child(0)
+	var row := CenterContainer.new()
+	v.add_child(row)
+	v.move_child(row,2)
+	var group := GridContainer.new()
+	row.add_child(group)
+	group.columns = side
+	cells.clear()
+	for i in grid.size():
+		var b := button(group,"",switch_node.bind(i))
+		b.custom_minimum_size = Vector2(94,62)
+		cells.append(b)
+	color_grid()
+
+func color_grid():
+	for i in grid.size():
+		cells[i].text = "●" if grid[i] else "○"
+		for state in ["normal","hover","focus","pressed"]:
+			cells[i].add_theme_stylebox_override(state,box(MINT if grid[i] else Color("557496"),12))
+
+func grid_hint():
+	if solution.size()>0:
+		var b = cells[solution.back()]
+		b.text = "✦"
+		for state in ["normal","hover","focus"]: b.add_theme_stylebox_override(state,box(GOLD,12))
+
+func switch_node(k):
+	if mode!="grid": return
+	flip(k)
+	tones[k%3].play()
+	if k in solution: solution.erase(k)
+	else: solution.append(k)
+	color_grid()
+	if not grid.has(false): claim()

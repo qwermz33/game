@@ -30,9 +30,19 @@ jobs:
       - name: Check gameplay
         run: |
           godot --headless --editor --import
-          XDG_DATA_HOME="$RUNNER_TEMP/test" godot --headless --resolution 1280x720 -s tests/check.gd --quit-after 60 2>&1 | tee "$RUNNER_TEMP/test.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/test" godot --headless --resolution 1280x720 -s tests/check.gd --quit-after 180 2>&1 | tee "$RUNNER_TEMP/test.log"
           grep -q EVO_PASS "$RUNNER_TEMP/test.log"
           ! grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/test.log"
+      - name: Render all biomes
+        run: |
+          export LIBGL_ALWAYS_SOFTWARE=1
+          XDG_DATA_HOME="$RUNNER_TEMP/screen" xvfb-run -a godot --audio-driver Dummy --resolution 960x540 -s tests/render.gd --quit-after 75 2>&1 | tee "$RUNNER_TEMP/render.log"
+          grep -q RENDER_PASS "$RUNNER_TEMP/render.log"
+          if grep -E 'SHADER ERROR|SCRIPT ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: scenes
+          path: ${{ runner.temp }}/scene*.png
       - name: Export offline Android build
         run: |
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
@@ -68,12 +78,12 @@ jobs:
           path: ${{ runner.temp }}/EVO.apk
           if-no-files-found: error
 
-      - name: Publish EVO 0.3
-        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Ship EVO 0.3 creature studio'
+      - name: Publish EVO 0.4
+        if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Ship EVO 0.4 living biomes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.3 "$RUNNER_TEMP/EVO.apk" --target "$GITHUB_SHA" --title 'EVO 0.3 — Миры' --notes 'Android ARM64. Редактор внешности, 3D-просмотр и новая камера. Устанавливается отдельно от 0.2.'
-          gh release download v0.3 -p EVO.apk -D verified
+          gh release create v0.4 "$RUNNER_TEMP/EVO.apk" --target "$GITHUB_SHA" --title 'EVO 0.4 — Миры' --notes 'Android ARM64. Обновлённые биомы, оборона лагерей, голоса стаи и головоломки энергосети. Устанавливается отдельно от 0.3.'
+          gh release download v0.4 -p EVO.apk -D verified
           cmp "$RUNNER_TEMP/EVO.apk" verified/EVO.apk
-          gh release view v0.3 --json assets --jq '.assets[].url'
+          gh release view v0.4 --json assets --jq '.assets[].url'
